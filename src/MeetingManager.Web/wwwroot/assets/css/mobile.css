@@ -1,0 +1,67 @@
+/* Mobile (Android-like) layout for the PWA: top app bar, bottom navigation, "more" sheet,
+   card lists instead of wide tables, bottom-sheet dialogs, FAB. Desktop is unchanged. */
+.mnav,.mfab,.msheet,.mscrim{display:none}
+@media(max-width:768px){
+  :root{--mnav-h:64px;--mbar-h:56px}
+  body{font-size:16px;overscroll-behavior-y:contain;-webkit-tap-highlight-color:transparent}
+  .shell{display:block}
+  .side{display:none}
+  .main{padding:0 12px calc(var(--mnav-h) + 24px + env(safe-area-inset-bottom))}
+  /* top app bar */
+  .top{position:sticky;top:0;z-index:40;margin:0 -12px 12px;padding:calc(8px + env(safe-area-inset-top)) 16px 8px;min-height:var(--mbar-h);
+    background:var(--brand);color:#fff;flex-direction:column;align-items:stretch;gap:6px;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+  .top h1{margin:0;font-size:20px;color:#fff}
+  .top p{display:none}
+  #quick{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+  #quick::-webkit-scrollbar{display:none}
+  #quick .btn{flex:0 0 auto;min-height:38px;padding:6px 14px;font-size:14px;background:rgba(255,255,255,.18);color:#fff;border:0;border-radius:99px}
+  #quick:empty{display:none}
+  /* bottom navigation */
+  .mnav{display:flex;position:fixed;inset-inline:0;bottom:0;z-index:60;height:calc(var(--mnav-h) + env(safe-area-inset-bottom));
+    padding-bottom:env(safe-area-inset-bottom);background:var(--panel);border-top:1px solid var(--line);box-shadow:0 -2px 10px rgba(0,0,0,.08)}
+  .mnav button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;background:none;color:var(--muted);font-size:12px;padding:6px 2px}
+  .mnav button svg{width:24px;height:24px;padding:2px 16px;box-sizing:content-box;border-radius:99px;transition:background .15s}
+  .mnav button.active{color:var(--brand);font-weight:700}
+  .mnav button.active svg{background:var(--brand-soft)}
+  /* FAB */
+  .mfab{display:flex;align-items:center;justify-content:center;position:fixed;inset-inline-start:16px;bottom:calc(var(--mnav-h) + 16px + env(safe-area-inset-bottom));
+    z-index:55;width:56px;height:56px;border:0;border-radius:18px;background:var(--brand);color:#fff;font-size:30px;line-height:1;box-shadow:0 6px 16px rgba(0,0,0,.28)}
+  .mfab.hide{display:none}
+  /* more sheet */
+  .mscrim{position:fixed;inset:0;z-index:70;background:rgba(5,12,25,.5)}
+  .msheet{position:fixed;inset-inline:0;bottom:0;z-index:71;max-height:80vh;overflow:auto;padding:12px 16px calc(16px + env(safe-area-inset-bottom));
+    background:var(--panel);border-radius:24px 24px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.3)}
+  .mscrim.open,.msheet.open{display:block}
+  .msheet::before{content:"";display:block;width:40px;height:4px;margin:0 auto 12px;border-radius:4px;background:var(--line)}
+  .mgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .mgrid button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 6px;border:1px solid var(--line);border-radius:16px;background:var(--panel2);font-size:14px}
+  .mgrid button svg{width:26px;height:26px;color:var(--brand)}
+  .mgrid button.active{border-color:var(--brand);background:var(--brand-soft)}
+  .mtools{display:flex;justify-content:space-around;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+  .mtools button{display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:none;font-size:13px;color:var(--muted);min-width:56px}
+  .mtools button svg{width:24px;height:24px}
+  .muser{margin:0 0 12px;text-align:center;color:var(--muted)}
+  /* cards */
+  .section,.card{padding:14px;border-radius:16px}
+  .sectionhead{flex-wrap:wrap;gap:8px}
+  .cards,.statgrid{grid-template-columns:1fr 1fr;gap:10px}
+  .tablewrap{overflow:visible}
+  .table{min-width:0;display:block}
+  .table thead{display:none}
+  .table tbody{display:flex;flex-direction:column;gap:10px}
+  .table tr{display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:var(--shadow-sm)}
+  .table td{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:2px 0;border:0;text-align:start;white-space:normal!important}
+  .table td[data-label]:not([data-label=""])::before{content:attr(data-label);flex:0 0 auto;color:var(--muted);font-size:13px}
+  .table td:first-child:has(input[type=checkbox]){display:none}
+  .table td:empty{display:none}
+  /* filters / forms: comfortable touch size */
+  input,select,textarea{min-height:44px;font-size:16px}
+  .btn{min-height:42px}
+  .grid,.grid3,.row2{grid-template-columns:1fr!important}
+  /* dialogs become bottom sheets */
+  .modal{place-items:end stretch;padding:0}
+  .modalbox,.dialog .modalbox{max-width:none;max-height:92vh;border-radius:24px 24px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+  .modalhead{top:-16px}
+  .toast{bottom:calc(var(--mnav-h) + 16px + env(safe-area-inset-bottom))}
+  .minical{display:none}
+}
