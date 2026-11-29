@@ -68,7 +68,14 @@ public static class VoiceApi
             if (rows.Count == 0) throw new ApiException(422, "اقدامی در پیش‌نویس نیست.");
             var names = db.Projects.Where(p => p.DeletedAt == null).Select(p => p.Name).ToList();
             Http.Audit(db, u, "meeting", null, "draft-xlsx");
-            return Results.File(TasksExcel.ExportDraft(rows, names), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Meeting_Tasks.xlsx");
+            string date;
+            try { date = x.Date.Trim() == "" ? "" : Jalali.Normalize(x.Date); } catch (FormatException) { date = ""; }
+            MeetingSheet? sheet = x.Title.Trim() == "" ? null : new MeetingSheet
+            {
+                Title = x.Title.Trim(), Date = date != "" ? date : Jalali.Today(), Project = proj?.Name ?? "", Summary = x.Summary.Trim(),
+                Attendees = x.AttendeeIds.Select(i => db.People.FirstOrDefault(p => p.Id == i)?.Name ?? "").Where(n => n != "").ToList(),
+            };
+            return Results.File(TasksExcel.ExportDraft(rows, names, sheet), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Meeting_Tasks.xlsx");
         });
 
         app.MapPost("/api/meetings/text-draft", async (HttpContext c, AppDb db) =>

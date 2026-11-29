@@ -74,9 +74,10 @@ function showVoiceResult() {
     ${has('actions.export') && n ? `<details class="section" open><summary>اکسل تسک‌ها (Azure DevOps)</summary>
       <div class="grid">
         <div class="field"><label for="vsProject">پروژه</label><select id="vsProject"><option value="">—</option>${projects.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>
+        <div class="field"><label for="vsDate">تاریخ جلسه</label>${datePicker('vsDate', Jalali.format(Jalali.today()))}</div>
         <div class="field"><label for="vsSprint">اسپرینت</label><input id="vsSprint" list="vsSprints" placeholder="مثلاً Sprint 3"><datalist id="vsSprints">${sprintNames().map(s => `<option value="${esc(s)}">`).join('')}</datalist></div>
       </div>
-      <p class="muted">همان فایل Excel تسک‌های Azure؛ بعد از بازبینی دوباره از «ورود از Excel تسک‌ها» وارد می‌شود. پروژه و اسپرینت برای ورود لازم‌اند.</p>
+      <p class="muted">همان فایل Excel تسک‌های Azure با یک شیت Meeting؛ با «ورود از Excel تسک‌ها» هم جلسه ساخته می‌شود و هم اقدام‌ها به آن وصل می‌شوند. پروژه و اسپرینت برای ورود لازم‌اند.</p>
       <button type="button" class="btn secondary" onclick="voiceDownloadSheet()">دانلود اکسل Azure</button></details>` : ''}
     <div class="actionsbar"><button class="btn secondary" onclick="closeModal()">بستن</button></div>`));
 }
@@ -89,7 +90,7 @@ async function voiceOpenForm() {
 
 async function voiceDownloadSheet() {
   try {
-    const body = { project_id: Number($('vsProject').value) || null, sprint: $('vsSprint').value, title: voiceDraft.title || '', actions: voiceDraft.actions || [] };
+    const body = { project_id: Number($('vsProject').value) || null, sprint: $('vsSprint').value, title: voiceDraft.title || '', summary: voiceDraft.summary || '', attendee_ids: voiceDraft.attendee_ids || [], date: readDate('vsDate', 'تاریخ جلسه'), actions: voiceDraft.actions || [] };
     const r = await fetch('/api/meetings/draft-xlsx', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Session-Token': token, 'X-Lang': I18N.lang }, body: JSON.stringify(body) });
     if (!r.ok) { const j = await r.json().catch(() => null); throw Error(typeof j?.detail === 'string' ? j.detail : `خطا (${r.status})`); }
     const url = URL.createObjectURL(await r.blob());

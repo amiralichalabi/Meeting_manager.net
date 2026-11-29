@@ -29,6 +29,14 @@ public sealed class ImportResult
     public int Updated { get; set; }
     public int Skipped { get; set; }
     public List<string> Problems { get; set; } = new();
+    public (int Id, string Title, bool Created)? Meeting { get; set; }
+}
+
+/// <summary>The optional Meeting sheet (row 2).</summary>
+public sealed class MeetingSheet
+{
+    public string Title { get; set; } = ""; public string Date { get; set; } = ""; public string Time { get; set; } = ""; public string Place { get; set; } = "";
+    public string Project { get; set; } = ""; public string Summary { get; set; } = ""; public List<string> Attendees { get; set; } = new();
 }
 
 /// <summary>Import/export of the Azure DevOps task sheet (Guide / Items / hidden Lists).
@@ -40,7 +48,31 @@ public static class TasksExcel
         "Project *", "Description *", "Assigned To *", "Status *", "Sprint *", "Carried Over From",
         "Existing ADO ID", "Done Date", "Type", "Parent", "Priority", "Notes",
     };
+    public static readonly string[] MeetingHeaders = { "Title *", "Date *", "Time", "Place", "Project", "Summary", "Attendees" };
     const int Required = 5;
+
+    /// <summary>The optional Meeting sheet: null when absent or without a Title. Attendees are separated by ، or ,</summary>
+    public static (MeetingSheet? Info, List<string> Problems) ParseMeeting(byte[] data)
+    {
+        var problems = new List<string>();
+        using var wb = new XLWorkbook(new MemoryStream(data));
+        if (!wb.Worksheets.TryGetWorksheet("Meeting", out var ws)) return (null, problems);
+        var last = ws.LastCellUsed();
+        if (last == null) return (null, problems);
+        int maxCol = last.Address.ColumnNumber;
+        var head = new List<string>();
+        for (int c = 1; c <= maxCol; c++) head.Add(CellText(ws.Cell(1, c)).ToLowerInvariant().Replace("*", "").Trim());
+        string G(string name) { int ix = head.IndexOf(name.ToLowerInvariant().Replace("*", "").Trim()); return ix >= 0 ? CellText(ws.Cell(2, ix + 1)) : ""; }
+        var title = G("Title");
+        if (title == "") return (null, new List<string> { "شیت Meeting: Title خالی است؛ جلسه ساخته نشد." });
+        string date;
+        try { date = Jalali.Normalize(G("Date")); } catch (FormatException) { date = ""; }
+        if (date == "") { date = Jalali.Today(); problems.Add("شیت Meeting: Date خالی یا نامعتبر است؛ امروز در نظر گرفته شد."); }
+        var t = G("Time");
+        if (t != "" && !System.Text.RegularExpressions.Regex.IsMatch(t, @"^\d\d:\d\d$")) { problems.Add($"شیت Meeting: Time «{t}» نامعتبر است؛ نادیده گرفته شد."); t = ""; }
+        var names = G("Attendees").Replace('،', ',').Split(',').Select(x => x.Trim()).Where(x => x != "").ToList();
+        return (new MeetingSheet { Title = title, Date = date, Time = t, Place = G("Place"), Project = G("Project"), Summary = G("Summary"), Attendees = names }, problems);
+    }
     static readonly Dictionary<string, string> StatusIn = new() { ["new"] = "جدید", ["in progress"] = "در حال انجام", ["done"] = "انجام شده" };
     static readonly Dictionary<string, string> StatusOut = new() { ["جدید"] = "New", ["در حال انجام"] = "In Progress", ["انجام شده"] = "Done", ["عقب‌افتاده"] = "In Progress" };
     public static readonly string[] Types = { "Epic", "Feature", "User Story", "Bug" };
@@ -144,11 +176,36 @@ public static class TasksExcel
         return db.People.Where(x => x.DeletedAt == null).OrderBy(x => x.Id).ToList().FirstOrDefault(x => (x.Name ?? "").Trim().ToLowerInvariant() == low);
     }
 
-    public static ImportResult Import(AppDb db, byte[] data)
+    public static ImportResult Import(AppDb db, byte[] data, bool canMeeting = true)
     {
         var (rows, problems) = Parse(data);
         int created = 0, updated = 0;
         using var tx = db.Database.BeginTransaction();
+        Meeting? meeting = null; bool meetingCreated = false;
+        var (info, mproblems) = ParseMeeting(data);
+        problems.AddRange(mproblems);
+        if (info != null && !canMeeting) problems.Add("شیت Meeting: مجوز ساخت جلسه را ندارید؛ فقط اقدام‌ها وارد شد.");
+        else if (info != null)
+        {
+            meeting = db.Meetings.Where(m => m.DeletedAt == null && m.Title == info.Title && m.MeetingDate == info.Date).OrderBy(m => m.Id).FirstOrDefault();
+            if (meeting == null)
+            {
+                Project? mp = null;
+                if (info.Project != "")
+                {
+                    mp = FindProject(db, info.Project);
+                    if (mp == null) { mp = new Project { Name = info.Project }; db.Projects.Add(mp); db.SaveChanges(); }
+                }
+                meeting = new Meeting { Title = info.Title, MeetingDate = info.Date, Time = info.Time, Place = info.Place, Summary = info.Summary, ProjectId = mp?.Id };
+                foreach (var n in info.Attendees)
+                {
+                    var p = FindPerson(db, n);
+                    if (p == null) { p = new Person { Name = n }; db.People.Add(p); db.SaveChanges(); }
+                    meeting.Attendees.Add(p);
+                }
+                db.Meetings.Add(meeting); db.SaveChanges(); meetingCreated = true;
+            }
+        }
         foreach (var r in rows)
         {
             Project? proj = null;
@@ -181,6 +238,7 @@ public static class TasksExcel
             if (a == null) { a = new ActionItem { Subject = r.Subject }; db.Actions.Add(a); }
             a.Subject = r.Subject;
             a.ProjectId = projId;
+            if (meeting != null && a.MeetingId == null) a.MeetingId = meeting.Id;
             if (who != null) { a.OwnerId = who.Id; a.AssigneeId = who.Id; }
             a.Status = r.Status;
             a.Progress = r.Status == "انجام شده" ? 100 : (!isNew && a.Progress > 0 && a.Progress < 100 ? a.Progress : 0);
@@ -197,21 +255,52 @@ public static class TasksExcel
             if (isNew) created++; else updated++;
         }
         tx.Commit();
-        return new ImportResult { Created = created, Updated = updated, Skipped = problems.Count(p => p.Contains("رد شد")), Problems = problems };
+        return new ImportResult { Created = created, Updated = updated, Skipped = problems.Count(p => p.Contains("رد شد")), Problems = problems, Meeting = meeting == null ? null : (meeting.Id, meeting.Title, meetingCreated) };
     }
 
     // ---- export ----------------------------------------------------------------------------------------------
     static string Clean(string? s) => OfficeText.Clean(s, 32767);
 
     /// <summary>The same Azure DevOps task sheet, built from the actions of a meeting draft (nothing is saved). Status is New; the file imports back through Import.</summary>
-    public static byte[] ExportDraft(IEnumerable<(string Project, string Subject, string Who, string Sprint, string Notes)> rows, IEnumerable<string> projectNames)
+    public static byte[] ExportDraft(IEnumerable<(string Project, string Subject, string Who, string Sprint, string Notes)> rows, IEnumerable<string> projectNames, MeetingSheet? meeting = null)
     {
         var acts = rows.Select(r => new ActionItem
         {
             Project = r.Project == "" ? null : new Project { Name = r.Project }, Subject = r.Subject,
             AssigneePerson = r.Who == "" ? null : new Person { Name = r.Who }, Status = "جدید", Sprint = r.Sprint, AdoNotes = r.Notes, Priority = "متوسط",
         }).ToList();
-        return Export(acts, projectNames);
+        var data = Export(acts, projectNames);
+        if (meeting == null) return data;
+        using var wb = new XLWorkbook(new MemoryStream(data));
+        var ws = wb.Worksheets.Add("Meeting", 3);
+        for (int c = 1; c <= MeetingHeaders.Length; c++)
+        {
+            var z = ws.Cell(1, c);
+            z.Value = MeetingHeaders[c - 1];
+            z.Style.Font.Bold = true;
+            z.Style.Font.FontColor = XLColor.White;
+            z.Style.Fill.BackgroundColor = XLColor.FromHtml(c <= 2 ? "#C00000" : "#2F5597");
+            z.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        }
+        var vals = new[] { meeting.Title, meeting.Date, meeting.Time, meeting.Place, meeting.Project, meeting.Summary, string.Join("، ", meeting.Attendees) };
+        for (int c = 1; c <= vals.Length; c++)
+        {
+            var z = ws.Cell(2, c);
+            z.Style.NumberFormat.Format = "@";
+            if (vals[c - 1] != "") z.Value = Clean(vals[c - 1]);
+            z.Style.Alignment.WrapText = true;
+            z.Style.Alignment.Vertical = XLAlignmentVerticalValues.Top;
+        }
+        var widths = new[] { 34.0, 14, 10, 24, 24, 70, 40 };
+        for (int c = 1; c <= widths.Length; c++) ws.Column(c).Width = widths[c - 1];
+        ws.SheetView.FreezeRows(1);
+        var guide = wb.Worksheet("Guide");
+        guide.Cell(8, 1).Value = "Meeting";
+        guide.Cell(8, 1).Style.Font.Bold = true;
+        guide.Cell(8, 2).Value = "شیت Meeting (اختیاری): مشخصات جلسه. هنگام ورود، جلسه ساخته می‌شود و اقدام‌های Items به آن وصل می‌شوند. حاضران را با ، جدا کنید.";
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
     }
 
     public static byte[] Export(IList<ActionItem> actions, IEnumerable<string> projectNames)

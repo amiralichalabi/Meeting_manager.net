@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MeetingManager.Core;
 using MeetingManager.Data;
@@ -126,7 +127,7 @@ public class VoiceTests : IDisposable
         var ali = (await Make("/api/people", new { name = "علی رضایی" })).GetProperty("id").GetInt32();
         var req = new HttpRequestMessage(HttpMethod.Post, "/api/meetings/draft-xlsx")
         {
-            Content = new StringContent(JsonSerializer.Serialize(new { project_id = pid, sprint = "Sprint 3", title = "جلسه گزارش", actions = new object[] { new { subject = "آماده‌سازی گزارش", decision = "تا هفته آینده", due = "1405/09/10", owner_id = ali, assignee_id = ali }, new { subject = "  " } } }), Encoding.UTF8, "application/json"),
+            Content = new StringContent(JsonSerializer.Serialize(new { project_id = pid, sprint = "Sprint 3", title = "جلسه گزارش", summary = "خلاصه", attendee_ids = new[] { ali }, actions = new object[] { new { subject = "آماده‌سازی گزارش", decision = "تا هفته آینده", due = "1405/09/10", owner_id = ali, assignee_id = ali }, new { subject = "  " } } }), Encoding.UTF8, "application/json"),
         };
         req.Headers.Add("X-Session-Token", t);
         var r = await _c.SendAsync(req);
@@ -142,12 +143,31 @@ public class VoiceTests : IDisposable
             Assert.Equal("Sprint 3", ws.Cell(2, 5).GetString());
             Assert.Contains("جلسه گزارش", ws.Cell(2, 12).GetString());
             Assert.Equal(2, ws.LastRowUsed()!.RowNumber());
+            var mw = wb.Worksheet("Meeting");
+            Assert.Equal("جلسه گزارش", mw.Cell(2, 1).GetString());
+            Assert.Equal("پروژه الف", mw.Cell(2, 5).GetString());
+            Assert.Contains("علی رضایی", mw.Cell(2, 7).GetString());
         }
         var imp = new HttpRequestMessage(HttpMethod.Post, "/api/import/tasks") { Content = new ByteArrayContent(bytes) };
         imp.Headers.Add("X-Session-Token", t);
         var ir = await _c.SendAsync(imp);
         using var id = JsonDocument.Parse(await ir.Content.ReadAsStringAsync());
         Assert.Equal(1, id.RootElement.GetProperty("created").GetInt32());
+        Assert.True(id.RootElement.GetProperty("meeting").GetProperty("created").GetBoolean());
+        var mid = id.RootElement.GetProperty("meeting").GetProperty("id").GetInt32();
+        using (var scope = _f.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+            var m = db.Meetings.Include(x => x.Attendees).Single(x => x.Id == mid);
+            Assert.Equal("خلاصه", m.Summary);
+            Assert.Contains(m.Attendees, p => p.Name == "علی رضایی");
+            Assert.Equal(mid, db.Actions.Single(x => x.Subject == "آماده‌سازی گزارش").MeetingId);
+        }
+        var imp2 = new HttpRequestMessage(HttpMethod.Post, "/api/import/tasks") { Content = new ByteArrayContent(bytes) };
+        imp2.Headers.Add("X-Session-Token", t);
+        using var id2 = JsonDocument.Parse(await (await _c.SendAsync(imp2)).Content.ReadAsStringAsync());
+        Assert.False(id2.RootElement.GetProperty("meeting").GetProperty("created").GetBoolean());
+        Assert.Equal(0, id2.RootElement.GetProperty("created").GetInt32());
         var empty = new HttpRequestMessage(HttpMethod.Post, "/api/meetings/draft-xlsx") { Content = new StringContent("{\"actions\":[]}", Encoding.UTF8, "application/json") };
         empty.Headers.Add("X-Session-Token", t);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await _c.SendAsync(empty)).StatusCode);

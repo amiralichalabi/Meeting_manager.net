@@ -435,7 +435,7 @@ async function importTaskSheet(input) {
     const r = await fetch('/api/import/tasks', { method: 'POST', headers: { 'X-Session-Token': token }, body: await f.arrayBuffer() });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw Error(typeof j.detail === 'string' ? j.detail : `خطا (${r.status})`);
-    toast(`${fa(j.created)} اقدام جدید، ${fa(j.updated)} به‌روزرسانی${j.problems.length ? `، ${fa(j.problems.length)} هشدار` : ''}`);
+    toast(`${fa(j.created)} اقدام جدید، ${fa(j.updated)} به‌روزرسانی${j.meeting ? (j.meeting.created ? '، جلسه «' + j.meeting.title + '» ساخته شد' : '، جلسه «' + j.meeting.title + '» از قبل بود') : ''}${j.problems.length ? `، ${fa(j.problems.length)} هشدار` : ''}`);
     const box = $('importResult');
     if (box) {
       box.innerHTML = `<div class="import-ok"><b>${fa(j.created)}</b> اقدام جدید · <b>${fa(j.updated)}</b> به‌روزرسانی${j.skipped ? ` · <b>${fa(j.skipped)}</b> ردشده` : ''}</div>`

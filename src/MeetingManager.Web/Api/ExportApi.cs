@@ -102,7 +102,7 @@ public static class ExportApi
             var data = ms.ToArray();
             if (data.Length == 0) throw new ApiException(400, "فایلی ارسال نشده است.");
             ImportResult res;
-            try { res = TasksExcel.Import(db, data); }
+            try { res = TasksExcel.Import(db, data, Security.Has(db, u, "meetings.manage")); }
             catch (ApiException) { throw; }
             catch (Exception)
             {
@@ -111,7 +111,7 @@ public static class ExportApi
             }
             db.SaveChanges();
             Http.Audit(db, u, "action", null, "import_tasks", $"{res.Created} جدید، {res.Updated} به‌روزرسانی");
-            return Http.Ok(new { created = res.Created, updated = res.Updated, skipped = res.Skipped, problems = res.Problems });
+            return Http.Ok(new { created = res.Created, updated = res.Updated, skipped = res.Skipped, problems = res.Problems, meeting = res.Meeting is { } m ? new { id = m.Id, title = m.Title, created = m.Created } : null });
         });
         app.MapGet("/api/export/actions.pdf", (HttpContext c, AppDb db) =>
         {
