@@ -541,13 +541,15 @@ async function deleteNote(id) { try { await api(`/api/notes/${id}`, { method: 'D
 
 /* ───────── Local assistant ───────── */
 let assistantHistory = [];
+const COPY_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+const CHECK_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>';
+
 async function openAssistantConfig() {
   let c; try { c = await api('/api/assistant/config'); } catch (e) { toast(e.message); return; }
-  modal(mh('اتصال به مدل محلی', `<p class="muted">یک بار ذخیره کنید؛ بعد از بستن و باز کردن دوباره‌ی برنامه هم می‌ماند.</p>
-    <div class="grid">
-      <div class="field full"><label for="llmUrl">آدرس سرور (بدون /v1)</label><input id="llmUrl" dir="ltr" placeholder="http://192.168.0.116:1234" value="${esc(c.url)}"></div>
-      <div class="field"><label for="llmModel">نام مدل</label><input id="llmModel" dir="ltr" placeholder="qwen3-next-80b-a3b-instruct" value="${esc(c.model)}"></div>
-      <div class="field"><label for="llmTimeout">مهلت پاسخ (ثانیه)</label><input id="llmTimeout" dir="ltr" placeholder="400" value="${esc(c.timeout)}"></div></div>
+  openModal('تنظیم اتصال مدل محلی', formHtml(`
+    <div class="field full"><label for="llmUrl">آدرس سرور مدل (Ollama یا LM Studio)</label><input id="llmUrl" value="${esc(c.url || '')}" placeholder="http://127.0.0.1:11434"></div>
+    <div class="field"><label for="llmModel">نام مدل (خالی = انتخاب خودکار)</label><input id="llmModel" value="${esc(c.model || '')}" placeholder="qwen2.5:14b"></div>
+    <div class="field"><label for="llmTimeout">مهلت پاسخ (ثانیه)</label><input id="llmTimeout" type="number" min="10" value="${esc(c.timeout || '')}" placeholder="180"></div>
     <div class="actionsbar"><button class="btn" onclick="saveAssistantConfig()">ذخیره</button><button class="btn secondary" onclick="closeModal()">انصراف</button></div>`));
 }
 async function saveAssistantConfig() {
@@ -556,21 +558,176 @@ async function saveAssistantConfig() {
     closeModal(); toast('ذخیره شد.'); renderAssistant();
   } catch (e) { toast(e.message); }
 }
+
+function inlineMd(s) {
+  let out = esc(s);
+  out = out.replace(/`([^`]+)`/g, '<code class="md-code">$1</code>');
+  out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  out = out.replace(/(^|[\s(«])\*([^*\n]+)\*(?=[\s).,،؛:!؟»]|$)/g, '$1<em>$2</em>');
+  return out;
+}
+
+function renderMd(src) {
+  const blocks = [];
+  let text = String(src || '').replace(/\r\n?/g, '\n');
+  text = text.replace(/```[^\n]*\n([\s\S]*?)```/g, (_, code) => {
+    blocks.push(`<pre class="md-pre"><code>${esc(code.replace(/\n$/, ''))}</code></pre>`);
+    return `\n@@CODE_${blocks.length - 1}@@\n`;
+  });
+  const lines = text.split('\n');
+  const html = [];
+  const isSep = l => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(l);
+  const splitRow = l => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (!trimmed) { i++; continue; }
+
+    const codeMatch = trimmed.match(/^@@CODE_(\d+)@@$/);
+    if (codeMatch) { html.push(blocks[+codeMatch[1]]); i++; continue; }
+
+    if (trimmed.includes('|') && i + 1 < lines.length && isSep(lines[i + 1])) {
+      const headers = splitRow(trimmed);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
+        rows.push(splitRow(lines[i]));
+        i++;
+      }
+      const th = headers.map(h => `<th>${inlineMd(h)}</th>`).join('');
+      const tb = rows.map(r => `<tr>${headers.map((_, k) => `<td>${inlineMd(r[k] ?? '')}</td>`).join('')}</tr>`).join('');
+      html.push(`<div class="md-table-wrap"><table class="md-table"><thead><tr>${th}</tr></thead><tbody>${tb}</tbody></table></div>`);
+      continue;
+    }
+
+    const hm = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (hm) {
+      const lvl = Math.min(hm[1].length + 1, 4);
+      html.push(`<h${lvl} class="md-h md-h${lvl}">${inlineMd(hm[2])}</h${lvl}>`);
+      i++; continue;
+    }
+
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      html.push('<hr class="md-hr">');
+      i++; continue;
+    }
+
+    if (/^>\s?/.test(trimmed)) {
+      const q = [];
+      while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+        q.push(inlineMd(lines[i].trim().replace(/^>\s?/, '')));
+        i++;
+      }
+      html.push(`<blockquote class="md-quote">${q.join('<br>')}</blockquote>`);
+      continue;
+    }
+
+    if (/^[-*•]\s+/.test(trimmed)) {
+      const items = [];
+      while (i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) {
+        items.push(`<li>${inlineMd(lines[i].trim().replace(/^[-*•]\s+/, ''))}</li>`);
+        i++;
+      }
+      html.push(`<ul class="md-list">${items.join('')}</ul>`);
+      continue;
+    }
+
+    if (/^[0-9۰-۹]+[.)]\s+/.test(trimmed)) {
+      const items = [];
+      while (i < lines.length && /^\s*[0-9۰-۹]+[.)]\s+/.test(lines[i])) {
+        items.push(`<li>${inlineMd(lines[i].trim().replace(/^[0-9۰-۹]+[.)]\s+/, ''))}</li>`);
+        i++;
+      }
+      html.push(`<ol class="md-list">${items.join('')}</ol>`);
+      continue;
+    }
+
+    const para = [];
+    while (i < lines.length) {
+      const cur = lines[i].trim();
+      if (!cur || /^@@CODE_\d+@@$/.test(cur) || /^(#{1,4})\s+/.test(cur) || /^(-{3,}|\*{3,}|_{3,})$/.test(cur)
+        || /^>\s?/.test(cur) || /^[-*•]\s+/.test(cur) || /^[0-9۰-۹]+[.)]\s+/.test(cur)
+        || (cur.includes('|') && i + 1 < lines.length && isSep(lines[i + 1]))) break;
+      para.push(inlineMd(lines[i]));
+      i++;
+    }
+    html.push(`<p class="md-p">${para.join('<br>')}</p>`);
+  }
+  return html.join('');
+}
+
+const CHAT_SUGGESTIONS = [
+  'آمار کل اقدامات، وضعیت اسپرینت‌ها و تعداد بدون مسئول را در یک جدول نشان بده',
+  'کدام پروژه‌ها بیشترین تسک بدون مسئول را دارند؟',
+  'خلاصه آخرین جلسات و تصمیم‌های مهم چیست؟',
+  'در چه مواردی می‌توانی کمک کنی؟'
+];
+
+function quickAsk(text) {
+  const input = $('chatInput');
+  if (!input) return;
+  input.value = text;
+  sendAssistant();
+}
+
+function copyChatMsg(idx, btn) {
+  const item = assistantHistory[idx];
+  if (!item) return;
+  navigator.clipboard?.writeText(item.content).then(() => {
+    btn.innerHTML = CHECK_ICON;
+    btn.classList.add('copied');
+    btn.title = 'کپی شد';
+    setTimeout(() => { btn.innerHTML = COPY_ICON; btn.classList.remove('copied'); btn.title = 'کپی پاسخ'; }, 1500);
+  });
+}
+
 async function renderAssistant() {
   let st = { ok: false };
   try { st = await api('/api/assistant/status'); } catch (e) { /* shown below */ }
-  $('assistant').innerHTML = `<div class="section">
-    <div class="sectionhead"><div><h3>دستیار هوشمند (مدل محلی)</h3><span class="muted">فقط از داده‌هایی که خودتان اجازه‌ی دیدنشان را دارید جواب می‌دهد و چیزی را تغییر نمی‌دهد.</span></div>
-      <span class="muted" id="chatStatus">${assistantStatusText(st)}</span></div>
-    <div id="chatLog" class="chatlog">${assistantHistory.map(chatBubble).join('') || '<div class="empty">مثلاً: «اقدام‌های عقب‌افتاده‌ی اسپرینت ۲ کدامند؟» یا «خلاصه‌ی جلسات این ماه»</div>'}</div>
-    <div class="searchbar chatbar"><textarea class="search chat-input" id="chatInput" rows="1" placeholder="سؤال خود را بنویسید (Enter: ارسال · Shift+Enter: خط بعد)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendAssistant();}" oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,140)+'px'"></textarea><button class="btn" id="chatSend" onclick="sendAssistant()">ارسال</button>
-      <button class="btn secondary" onclick="assistantHistory=[];renderAssistant()">پاک کردن گفتگو</button>
-      ${state.user.role === 'admin' ? '<button class="btn secondary" onclick="openAssistantConfig()">تنظیم اتصال مدل</button>' : ''}</div></div>`;
+  const emptyHtml = `<div class="chat-empty">
+    <div class="chat-empty-icon" aria-hidden="true">✦</div>
+    <h2>چطور می‌توانم کمکتان کنم؟</h2>
+    <p class="muted">بر اساس داده‌های قابل‌دسترس شما پاسخ می‌دهم؛ آمار، فیلتر، جدول و خلاصه جلسات.</p>
+    <div class="chat-chips">${CHAT_SUGGESTIONS.map(s => `<button type="button" class="btn secondary chat-chip" onclick="quickAsk(${JSON.stringify(s).replace(/"/g, '&quot;')})">${esc(s)}</button>`).join('')}</div>
+  </div>`;
+
+  $('assistant').innerHTML = `<div class="chat-shell">
+    <div class="chat-top">
+      <div class="chat-top-info">
+        <span class="chat-brand-dot" aria-hidden="true">✦</span>
+        <div>
+          <div class="chat-top-title">دستیار هوشمند</div>
+          <div class="chat-status-pill" id="chatStatus">${assistantStatusText(st)}</div>
+        </div>
+      </div>
+      <div class="chat-top-actions">
+        <button type="button" class="btn secondary" onclick="assistantHistory=[];renderAssistant()">گفتگوی جدید</button>
+        ${state.user.role === 'admin' ? '<button type="button" class="btn secondary" onclick="openAssistantConfig()">تنظیمات مدل</button>' : ''}
+      </div>
+    </div>
+    <div id="chatLog" class="chatlog">
+      <div id="chatTrack" class="chat-track">${assistantHistory.length ? assistantHistory.map((m, idx) => chatBubble(m, idx)).join('') : emptyHtml}</div>
+    </div>
+    <div class="chat-footer">
+      <div class="chat-composer">
+        <textarea class="chat-input" id="chatInput" rows="2" placeholder="سؤال خود را بنویسید… (Enter: ارسال · Shift+Enter: خط بعد)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendAssistant();}" oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,200)+'px'"></textarea>
+        <button type="button" class="btn chat-send-btn" id="chatSend" onclick="sendAssistant()" title="ارسال پیام">
+          <span>ارسال</span>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>`;
   scrollChat();
   watchAssistant(st);
 }
-const assistantStatusText = st => st.ok ? '● مدل متصل است: ' + esc(st.model) : '○ مدل در دسترس نیست — ' + esc(st.error || '') + ' (هر چند ثانیه خودکار دوباره تلاش می‌شود)';
-/** While the assistant page is open, keeps checking the model server and connects by itself as soon as it is reachable. */
+
+const assistantStatusText = st => st.ok
+  ? `<span class="dot ok"></span> متصل به <b>${esc(st.model)}</b>`
+  : `<span class="dot off"></span> مدل در دسترس نیست — ${esc(st.error || 'تلاش مجدد خودکار…')}`;
+
 let assistantWatch = null, assistantWasOk = null;
 function watchAssistant(first) {
   assistantWasOk = first.ok;
@@ -584,27 +741,49 @@ function watchAssistant(first) {
     assistantWasOk = st.ok;
   }, 8000);
 }
-const chatBubble = m => `<div class="bubble ${m.role === 'user' ? 'me' : 'bot'}"><b>${m.role === 'user' ? 'شما' : 'دستیار'}</b><div>${esc(m.content)}</div></div>`;
+
+const chatBubble = (m, idx) => m.role === 'user'
+  ? `<div class="msg me">
+      <div class="msg-bubble">
+        <div class="msg-head me-head"><span>شما</span></div>
+        <div class="msg-user-text">${esc(m.content)}</div>
+      </div>
+    </div>`
+  : `<div class="msg bot">
+      <div class="msg-avatar" aria-hidden="true">✦</div>
+      <div class="msg-card">
+        <div class="msg-head">
+          <span>دستیار هوشمند</span>
+          <button type="button" class="msg-copy" onclick="copyChatMsg(${idx},this)" title="کپی پاسخ" aria-label="کپی پاسخ">${COPY_ICON}</button>
+        </div>
+        <div class="msg-body">${renderMd(m.content)}</div>
+      </div>
+    </div>`;
+
 const scrollChat = () => { const l = $('chatLog'); if (l) l.scrollTop = l.scrollHeight; };
+
 async function sendAssistant() {
   const input = $('chatInput'), q = input.value.trim();
   if (!q) return;
   const history = assistantHistory.slice();
+  const userIdx = assistantHistory.length;
   assistantHistory.push({ role: 'user', content: q });
   input.value = ''; input.style.height = 'auto'; $('chatSend').disabled = true;
-  const log = $('chatLog'); log.querySelector('.empty')?.remove();
-  log.insertAdjacentHTML('beforeend', chatBubble({ role: 'user', content: q }) + '<div id="chatWait" class="muted chatwait">در حال فکر کردن… (مدل‌های بزرگ ممکن است چند دقیقه طول بکشند)</div>');
+  const track = $('chatTrack'); track.querySelector('.chat-empty')?.remove();
+  track.insertAdjacentHTML('beforeend', chatBubble({ role: 'user', content: q }, userIdx)
+    + '<div id="chatWait" class="msg bot"><div class="msg-avatar">✦</div><div class="msg-card chat-typing"><span></span><span></span><span></span></div></div>');
   scrollChat();
   let reply;
   try {
     const r = await api('/api/assistant', { method: 'POST', body: JSON.stringify({ question: q, history }) });
     reply = { role: 'assistant', content: r.answer || '(پاسخی دریافت نشد)' };
   } catch (e) { reply = { role: 'assistant', content: '⚠ ' + (e.message || 'خطا') }; }
+  const botIdx = assistantHistory.length;
   assistantHistory.push(reply);
-  $('chatWait')?.remove(); log.insertAdjacentHTML('beforeend', chatBubble(reply));
+  $('chatWait')?.remove();
+  track.insertAdjacentHTML('beforeend', chatBubble(reply, botIdx));
   $('chatSend').disabled = false; scrollChat(); input.focus();
 }
-
 /* ───────── Sprints ───────── */
 const sprintNames = () => (state.sprints || []).map(s => s.name);
 const sprintDatalist = () => `<datalist id="sprintList">${sprintNames().map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
