@@ -96,17 +96,39 @@ const KG = (() => {
     window.removeEventListener('resize', resizeCanvas);
     window.addEventListener('resize', resizeCanvas);
 
-    const w = canvas.clientWidth || 800, h = canvas.clientHeight || 560;
-    const typeAngles = { meeting: 0, project: 1.05, person: 2.1, sprint: 3.15, topic: 4.2, action: 5.25 };
-    const radius = Math.min(w, h) * 0.32;
+    const w = canvas.clientWidth || 900, h = canvas.clientHeight || 620;
+    const hubs = raw.nodes.filter(n => visibleTypes[n.type] && n.type !== 'action');
+    const acts = raw.nodes.filter(n => visibleTypes[n.type] && n.type === 'action');
+    const hubRadius = Math.max(260, Math.min(w, h) * 0.58);
 
-    simNodes = raw.nodes.filter(n => visibleTypes[n.type]).map((n, idx) => {
-      const baseA = (typeAngles[n.type] ?? 0) + (idx * 0.6180339 * Math.PI * 2);
-      const r = (n.type === 'action' ? 1.15 : 0.72) * radius * (0.45 + ((idx * 37) % 100) / 160);
+    // Place major entities on a spacious golden-angle spiral so clusters separate early
+    const placed = [];
+    hubs.forEach((n, idx) => {
+      const angle = idx * 2.3999632;
+      const ring = hubRadius * (0.28 + 0.72 * Math.sqrt((idx + 1) / Math.max(1, hubs.length)));
       const deg = (n.meta && n.meta.degree) || 0;
-      const baseR = (TYPE_META[n.type]?.r || 10) + Math.min(deg * 0.65, 11);
-      return { ...n, x: Math.cos(baseA) * r, y: Math.sin(baseA) * r, vx: 0, vy: 0, r: baseR };
+      const baseR = (TYPE_META[n.type]?.r || 12) + Math.min(deg * 0.55, 9);
+      placed.push({ ...n, x: Math.cos(angle) * ring, y: Math.sin(angle) * ring, vx: 0, vy: 0, r: baseR });
     });
+
+    const tempMap = new Map(placed.map(n => [n.id, n]));
+    const adjHub = new Map();
+    for (const e of raw.edges) {
+      if (tempMap.has(e.source) && !tempMap.has(e.target)) adjHub.set(e.target, tempMap.get(e.source));
+      else if (tempMap.has(e.target) && !tempMap.has(e.source)) adjHub.set(e.source, tempMap.get(e.target));
+    }
+
+    // Place action nodes in a halo around their main connected hub
+    acts.forEach((n, idx) => {
+      const parent = adjHub.get(n.id);
+      const a = idx * 2.3999632;
+      const dist = 75 + (idx % 5) * 22;
+      const x = parent ? parent.x + Math.cos(a) * dist : Math.cos(a) * (hubRadius * 1.15);
+      const y = parent ? parent.y + Math.sin(a) * dist : Math.sin(a) * (hubRadius * 1.15);
+      placed.push({ ...n, x, y, vx: 0, vy: 0, r: TYPE_META.action.r });
+    });
+
+    simNodes = placed;
     nodeById = new Map(simNodes.map(n => [n.id, n]));
     simEdges = raw.edges.filter(e => nodeById.has(e.source) && nodeById.has(e.target))
       .map(e => ({ ...e, s: nodeById.get(e.source), t: nodeById.get(e.target) }));
@@ -114,10 +136,9 @@ const KG = (() => {
     if (selectedId && !nodeById.has(selectedId)) selectedId = null;
 
     bindPointer();
-    ticks = 240;
+    ticks = 220;
     cam = { x: 0, y: 0, k: 1 };
-    // Pre-settle a bit so initial frame is already clean
-    for (let i = 0; i < 90; i++) step();
+    for (let i = 0; i < 180; i++) step();
     fit();
     loop();
   }
@@ -139,19 +160,28 @@ const KG = (() => {
   function step() {
     const N = simNodes.length;
     if (N === 0) return;
-    const repulse = N > 120 ? 1900 : 2800;
-    const springLen = N > 120 ? 78 : 96;
+    const repulse = N > 120 ? 5800 : 7600;
+    const springLen = N > 120 ? 132 : 155;
 
-    // Repulsion
+    // Pairwise repulsion + explicit collision avoidance so nodes never overlap
     for (let i = 0; i < N; i++) {
       const a = simNodes[i];
       for (let j = i + 1; j < N; j++) {
         const b = simNodes[j];
         let dx = a.x - b.x, dy = a.y - b.y;
-        let d2 = dx * dx + dy * dy + 0.01;
-        if (d2 > 260000) continue;
-        const f = repulse / d2;
+        let d2 = dx * dx + dy * dy + 0.1;
         const d = Math.sqrt(d2);
+        const pad = (a.type !== 'action' && b.type !== 'action') ? 46 : (a.type !== 'action' || b.type !== 'action' ? 24 : 14);
+        const minDist = a.r + b.r + pad;
+        if (d < minDist) {
+          const push = (minDist - d) * 0.32;
+          const px = (dx / d) * push, py = (dy / d) * push;
+          if (a !== dragNode) { a.x += px; a.y += py; }
+          if (b !== dragNode) { b.x -= px; b.y -= py; }
+        }
+        if (d2 > 640000) continue;
+        const weight = (a.type !== 'action' && b.type !== 'action') ? 1.55 : 1;
+        const f = (repulse * weight) / d2;
         const fx = (dx / d) * f, fy = (dy / d) * f;
         a.vx += fx; a.vy += fy;
         b.vx -= fx; b.vy -= fy;
@@ -162,8 +192,8 @@ const KG = (() => {
     for (const e of simEdges) {
       const dx = e.t.x - e.s.x, dy = e.t.y - e.s.y;
       const d = Math.sqrt(dx * dx + dy * dy) || 1;
-      const targetLen = (e.relation === 'AFFECTS' || e.relation === 'ABOUT_TOPIC') ? springLen * 1.15 : springLen;
-      const f = (d - targetLen) * 0.028;
+      const targetLen = (e.relation === 'AFFECTS' || e.relation === 'ABOUT_TOPIC') ? springLen * 1.25 : springLen;
+      const f = (d - targetLen) * 0.022;
       const fx = (dx / d) * f, fy = (dy / d) * f;
       e.s.vx += fx; e.s.vy += fy;
       e.t.vx -= fx; e.t.vy -= fy;
@@ -172,10 +202,10 @@ const KG = (() => {
     // Gentle center gravity + damping
     for (const n of simNodes) {
       if (n === dragNode) { n.vx = 0; n.vy = 0; continue; }
-      n.vx = (n.vx - n.x * 0.0045) * 0.82;
-      n.vy = (n.vy - n.y * 0.0045) * 0.82;
-      n.x += Math.max(-18, Math.min(18, n.vx));
-      n.y += Math.max(-18, Math.min(18, n.vy));
+      n.vx = (n.vx - n.x * 0.0018) * 0.80;
+      n.vy = (n.vy - n.y * 0.0018) * 0.80;
+      n.x += Math.max(-22, Math.min(22, n.vx));
+      n.y += Math.max(-22, Math.min(22, n.vy));
     }
   }
 
@@ -196,10 +226,6 @@ const KG = (() => {
     if (!raf) raf = requestAnimationFrame(loop);
   }
 
-  function worldToScreen(wx, wy) {
-    const w = canvas.clientWidth, h = canvas.clientHeight;
-    return [w / 2 + (wx - cam.x) * cam.k, h / 2 + (wy - cam.y) * cam.k];
-  }
   function screenToWorld(sx, sy) {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     return [(sx - w / 2) / cam.k + cam.x, (sy - h / 2) / cam.k + cam.y];
@@ -210,7 +236,7 @@ const KG = (() => {
     for (let i = simNodes.length - 1; i >= 0; i--) {
       const n = simNodes[i];
       const dx = wx - n.x, dy = wy - n.y;
-      if (dx * dx + dy * dy <= (n.r + 5 / cam.k) ** 2) return n;
+      if (dx * dx + dy * dy <= (n.r + 6 / cam.k) ** 2) return n;
     }
     return null;
   }
@@ -287,56 +313,88 @@ const KG = (() => {
     ctx.scale(cam.k, cam.k);
     ctx.translate(-cam.x, -cam.y);
 
-    // Draw edges
+    // Draw softer edges
     for (const e of simEdges) {
       const hi = focusId && (e.source === focusId || e.target === focusId);
       const dim = (focusId && !hi) || (matched && !matched.has(e.source) && !matched.has(e.target));
       ctx.beginPath();
       ctx.moveTo(e.s.x, e.s.y);
       ctx.lineTo(e.t.x, e.t.y);
-      if (e.relation === 'AFFECTS' || e.relation === 'CARRIED_OVER_FROM') ctx.setLineDash([5, 4]);
+      if (e.relation === 'AFFECTS' || e.relation === 'CARRIED_OVER_FROM') ctx.setLineDash([6, 4]);
       else ctx.setLineDash([]);
-      ctx.lineWidth = hi ? 2.2 / cam.k : 1.1 / cam.k;
+      ctx.lineWidth = hi ? 2.2 / cam.k : 1.0 / cam.k;
       ctx.strokeStyle = hi
-        ? (e.relation === 'AFFECTS' ? '#db2777' : '#2563eb')
-        : (dim ? (dark ? 'rgba(148,163,184,0.1)' : 'rgba(100,116,139,0.12)')
-               : (dark ? 'rgba(148,163,184,0.34)' : 'rgba(100,116,139,0.34)'));
+        ? (e.relation === 'AFFECTS' ? '#db2777' : '#2f4bbd')
+        : (dim ? (dark ? 'rgba(148,163,184,0.08)' : 'rgba(100,116,139,0.09)')
+               : (dark ? 'rgba(148,163,184,0.24)' : 'rgba(100,116,139,0.24)'));
       ctx.stroke();
     }
     ctx.setLineDash([]);
 
-    // Draw nodes
+    // Draw nodes first
     for (const n of simNodes) {
       const m = TYPE_META[n.type] || { color: '#64748b' };
       const isFocus = n.id === focusId;
       const isMatch = matched && matched.has(n.id);
       const dim = (focusId && !neighbors.has(n.id)) || (matched && !isMatch);
 
-      ctx.globalAlpha = dim ? 0.2 : 1;
+      ctx.globalAlpha = dim ? 0.16 : 1;
       ctx.beginPath();
       ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
       ctx.fillStyle = m.color;
       ctx.fill();
-      ctx.lineWidth = (isFocus || isMatch ? 3.2 : 1.5) / cam.k;
-      ctx.strokeStyle = isFocus || isMatch ? (dark ? '#fff' : '#0f172a') : (dark ? '#0f1621' : '#ffffff');
+      ctx.lineWidth = (isFocus || isMatch ? 3.2 : 1.8) / cam.k;
+      ctx.strokeStyle = isFocus || isMatch ? (dark ? '#fff' : '#0f172a') : (dark ? '#10141f' : '#ffffff');
       ctx.stroke();
-
-      // Label visibility: always show hubs/non-actions or focused/matched or when zoomed in
-      const showLabel = n.type !== 'action' || isFocus || isMatch || cam.k > 1.35;
-      if (showLabel) {
-        const shortLbl = n.label.length > 26 ? n.label.slice(0, 25) + '…' : n.label;
-        const fontSize = Math.max(10, Math.min(15, 13 / Math.sqrt(cam.k)));
-        ctx.font = `${isFocus ? '700 ' : ''}${fontSize}px 'ChatTimes','ChatNazanin','B Nazanin',Tahoma,sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.fillStyle = dark ? '#edf3fb' : '#182235';
-        ctx.fillText(shortLbl, n.x, n.y + n.r + 4 / cam.k);
-      }
     }
+
+    // Draw crisp non-overlapping label pills on top
+    const placedBoxes = [];
+    const labelNodes = simNodes.slice().sort((a, b) => {
+      const pa = (a.id === focusId ? 1000 : 0) + (a.type !== 'action' ? 100 : 0) + ((a.meta?.degree) || 0);
+      const pb = (b.id === focusId ? 1000 : 0) + (b.type !== 'action' ? 100 : 0) + ((b.meta?.degree) || 0);
+      return pb - pa;
+    });
+
+    for (const n of labelNodes) {
+      const isFocus = n.id === focusId;
+      const isMatch = matched && matched.has(n.id);
+      const dim = (focusId && !neighbors.has(n.id)) || (matched && !isMatch);
+      const showLabel = n.type !== 'action' || isFocus || isMatch || cam.k > 1.35;
+      if (!showLabel || dim) continue;
+
+      const shortLbl = n.label.length > 24 ? n.label.slice(0, 23) + '…' : n.label;
+      const fontSize = Math.max(10.5, Math.min(14, 12.5 / Math.sqrt(cam.k)));
+      ctx.font = `${isFocus ? '700 ' : '600 '}${fontSize}px 'Vazirmatn',Tahoma,sans-serif`;
+      const tw = ctx.measureText(shortLbl).width;
+      const px = 6 / cam.k, py = 2.5 / cam.k;
+      const bw = tw + px * 2, bh = fontSize + py * 2;
+      const bx = n.x - bw / 2, by = n.y + n.r + 4 / cam.k;
+
+      // Skip colliding secondary labels unless focused/matched
+      if (!isFocus && !isMatch) {
+        const hit = placedBoxes.some(b => bx < b.x + b.w && bx + bw > b.x && by < b.y + b.h && by + bh > b.y);
+        if (hit) continue;
+      }
+      placedBoxes.push({ x: bx, y: by, w: bw, h: bh });
+
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = dark ? 'rgba(21,26,40,0.88)' : 'rgba(255,255,255,0.9)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 5 / cam.k);
+      else ctx.rect(bx, by, bw, bh);
+      ctx.fill();
+
+      ctx.globalAlpha = 1;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = dark ? '#eef2ff' : '#172033';
+      ctx.fillText(shortLbl, n.x, by + py);
+    }
+
     ctx.globalAlpha = 1;
     ctx.restore();
   }
-
   function fit() {
     if (!simNodes.length || !canvas) return;
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;

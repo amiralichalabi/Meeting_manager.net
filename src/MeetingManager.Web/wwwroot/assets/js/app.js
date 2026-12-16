@@ -64,15 +64,33 @@ async function start() {
 }
 
 const LOOKS = {
-  accents: [['آبی', '#2563eb', '#1d4ed8', '#e8f0ff'], ['سبز', '#16a34a', '#15803d', '#dcfce7'], ['بنفش', '#7c3aed', '#6d28d9', '#ede9fe'], ['نارنجی', '#ea580c', '#c2410c', '#ffedd5'], ['قرمز', '#dc2626', '#b91c1c', '#fee2e2'], ['فیروزه‌ای', '#0891b2', '#0e7490', '#cffafe']],
-  backgrounds: [['ساده', ''], ['آسمان', 'linear-gradient(160deg,#e0ecff,#f3f6fa 55%)'], ['نعناع', 'linear-gradient(160deg,#dcf5ea,#f3f6fa 55%)'], ['شرجی', 'linear-gradient(160deg,#fde8d7,#f7f3ee 55%)'], ['یاسی', 'linear-gradient(160deg,#ece3fb,#f6f4fb 55%)']],
+  accents: [
+    ['آبی ملی (پیش‌فرض)', '#2f4bbd', '#0ea8b5'],
+    ['اقیانوس', '#0369a1', '#22d3ee'],
+    ['جنگل', '#047857', '#34d399'],
+    ['غروب', '#c2410c', '#f59e0b'],
+    ['رز', '#be185d', '#fb7185'],
+    ['بنفش', '#6d28d9', '#c4b5fd'],
+    ['سربی', '#334155', '#94a3b8'],
+    ['طلایی', '#b45309', '#fbbf24'],
+  ],
+  backgrounds: [
+    ['پترن پوسته (پیش‌فرض)', ''],
+    ['آسمان', 'linear-gradient(160deg,#e0ecff,#eef2f8 55%)'],
+    ['نعناع', 'linear-gradient(160deg,#dcf5ea,#eef2f8 55%)'],
+    ['شرجی', 'linear-gradient(160deg,#fde8d7,#f7f3ee 55%)'],
+    ['یاسی', 'linear-gradient(160deg,#ece3fb,#f6f4fb 55%)'],
+  ],
 };
 function applyLook() {
   let look = {};
-  try { look = JSON.parse(localStorage.getItem('mm_look') || '{}'); } catch (e) { /* default look */ }
-  const s = document.body.style, a = LOOKS.accents[look.accent ?? 0] || LOOKS.accents[0], bg = LOOKS.backgrounds[look.bg ?? 0] || LOOKS.backgrounds[0];
-  s.setProperty('--brand', a[1]); s.setProperty('--brand-strong', a[2]); s.setProperty('--brand-soft', a[3]);
-  s.setProperty('--ring', `0 0 0 3px ${a[1]}33`);
+  try { look = JSON.parse(localStorage.getItem('mm_look') || '{}'); } catch (e) { /* default */ }
+  const r = document.documentElement.style;
+  const s = document.body.style;
+  const a = LOOKS.accents[look.accent ?? 0] || LOOKS.accents[0];
+  const bg = LOOKS.backgrounds[look.bg ?? 0] || LOOKS.backgrounds[0];
+  r.setProperty('--skin-from', a[1]);
+  r.setProperty('--skin-to', a[2]);
   document.body.classList.toggle('has-bg', !!bg[1]);
   s.setProperty('--bg-image', bg[1] || 'none');
 }
@@ -86,13 +104,14 @@ function setLook(key, i) {
 function openLook() {
   let look = {};
   try { look = JSON.parse(localStorage.getItem('mm_look') || '{}'); } catch (e) { /* ignore */ }
-  modal(mh('ظاهر برنامه', `
-    <h4>رنگ اصلی</h4><div class="swatches">${LOOKS.accents.map((a, i) => `<button class="swatch ${(look.accent ?? 0) === i ? 'on' : ''}" style="background:${a[1]}" title="${a[0]}" aria-label="${a[0]}" onclick="setLook('accent',${i})"></button>`).join('')}</div>
-    <h4>پس‌زمینه</h4><div class="bgs">${LOOKS.backgrounds.map((b, i) => `<button class="bgchip ${(look.bg ?? 0) === i ? 'on' : ''}" style="background:${b[1] || 'var(--bg)'}" onclick="setLook('bg',${i})"><span>${b[0]}</span></button>`).join('')}</div>
-    <p class="muted">برای حالت تیره از دکمه‌ی ماه در کنار نام خود استفاده کنید. این تنظیمات فقط روی همین مرورگر ذخیره می‌شود.</p>
+  modal(mh('پوسته و ظاهر برنامه', `
+    <h4>پوسته رنگی (۸ اسکین رسمی)</h4>
+    <div class="swatches">${LOOKS.accents.map((a, i) => `<button class="swatch ${(look.accent ?? 0) === i ? 'on' : ''}" style="background:linear-gradient(135deg,${a[1]},${a[2]})" title="${a[0]}" aria-label="${a[0]}" onclick="setLook('accent',${i})"></button>`).join('')}</div>
+    <h4>پس‌زمینه</h4>
+    <div class="bgs">${LOOKS.backgrounds.map((b, i) => `<button class="bgchip ${(look.bg ?? 0) === i ? 'on' : ''}" style="background:${b[1] || 'var(--bg)'}" onclick="setLook('bg',${i})"><span>${b[0]}</span></button>`).join('')}</div>
+    <p class="muted">برای تغییر حالت روشن / تیره از دکمه‌ی ماه در پایین سایدبار استفاده کنید.</p>
     <div class="actionsbar"><button class="btn secondary" onclick="closeModal()">بستن</button></div>`));
 }
-
 function toggleTheme() {
   document.body.classList.toggle('dark');
   localStorage.setItem('mm_theme', document.body.classList.contains('dark') ? 'dark' : 'light');
@@ -713,9 +732,8 @@ async function renderAssistant() {
     <div class="chat-footer">
       <div class="chat-composer">
         <textarea class="chat-input" id="chatInput" rows="2" placeholder="سؤال خود را بنویسید… (Enter: ارسال · Shift+Enter: خط بعد)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendAssistant();}" oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,200)+'px'"></textarea>
-        <button type="button" class="btn chat-send-btn" id="chatSend" onclick="sendAssistant()" title="ارسال پیام">
-          <span>ارسال</span>
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        <button type="button" class="btn chat-send-btn" id="chatSend" onclick="sendAssistant()" title="ارسال پیام" aria-label="ارسال پیام">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
         </button>
       </div>
     </div>
@@ -1290,6 +1308,11 @@ function pickAvatar(file) {
   });
 }
 let profileAvatarDraft = '';
+function removeAvatar() {
+  profileAvatarDraft = '';
+  const f = $('pfFile'); if (f) f.value = '';
+  setAvatar($('pfAvatar'), { full_name: state.user?.full_name, username: state.user?.username, avatar: '' });
+}
 async function chooseAvatar(input) {
   try { profileAvatarDraft = await pickAvatar(input.files[0]); setAvatar($('pfAvatar'), { avatar: profileAvatarDraft }); } catch (e) { toast(e.message); }
 }
@@ -1309,7 +1332,7 @@ async function openProfile() {
     modal(mh('اطلاعات کاربری', `<div class="profile-card" style="grid-template-columns:72px 1fr"><div class="profile-avatar" id="pfAvatar" style="width:72px;height:72px;font-size:28px"></div>
       <div><h3 style="margin:0">${esc(u.full_name)}</h3><div class="muted">${esc(u.username)} · ${esc(ROLE_LABEL[u.role] || u.role)}</div>
       <div class="muted" style="margin-top:5px">آخرین ورود: ${u.last_login ? esc(new Date(u.last_login).toLocaleString('fa-IR')) : 'اولین ورود'}</div></div></div>
-      <div class="grid"><div class="field"><label for="pfFile">تصویر پروفایل</label><input id="pfFile" type="file" accept="image/*" onchange="chooseAvatar(this)"></div>
+      <div class="grid"><div class="field"><label for="pfFile">تصویر پروفایل</label><input id="pfFile" type="file" accept="image/*" onchange="chooseAvatar(this)"><div class="pf-avatar-row"><button type="button" class="btn danger small" onclick="removeAvatar()">حذف تصویر</button></div></div>
         <div class="field"><label for="pfBirth">تاریخ تولد (اختیاری)</label>${datePicker('pfBirth', u.birth_date || '')}</div></div>
       <div class="actionsbar"><button class="btn" onclick="saveProfile()">ذخیره</button><button class="btn secondary" onclick="openPassword()">تغییر رمز عبور</button><button class="btn secondary" onclick="closeModal()">بستن</button></div>`));
     setAvatar($('pfAvatar'), u);
