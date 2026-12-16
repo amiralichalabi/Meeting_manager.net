@@ -413,6 +413,8 @@ body.dark .cal-chip.meeting{color:#93c5fd}body.dark .cal-chip.action{color:#fcd3
 .bubble.me{align-self:flex-start;background:var(--brand-soft);border:1px solid transparent}
 .bubble.bot{align-self:flex-end;background:var(--panel);border:1px solid var(--line)}
 .chatwait{align-self:flex-end}
+.chatbar{align-items:flex-end}
+.chat-input{flex:1;min-width:240px;max-width:none;min-height:42px;max-height:140px;resize:none;overflow-y:auto;line-height:1.6}
 
 /* Import / export page */
 .io-head{display:flex;align-items:baseline;gap:var(--s2);margin:var(--s3) 0 var(--s1)}

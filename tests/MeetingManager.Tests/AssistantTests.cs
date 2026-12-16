@@ -209,4 +209,45 @@ public class AssistantTests : IClassFixture<AssistantFixture>
         finally { Environment.SetEnvironmentVariable("MM_LLM_URL", null); }
         await Task.CompletedTask;
     }
+
+    [Fact]
+    public async Task Context_Includes_Deterministic_Stats_And_Ado_Fields()
+    {
+        using (var scope = _f.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDb>();
+            var p1 = new Project { Name = "Custom" };
+            var p2 = new Project { Name = "Infrastructure" };
+            var m1 = new Person { Name = "Mohammad" };
+            var m2 = new Person { Name = "Mohammadali" };
+            db.Projects.AddRange(p1, p2);
+            db.People.AddRange(m1, m2);
+            db.SaveChanges();
+
+            db.Actions.AddRange(
+                new ActionItem { Subject = "اظهارنامه گمرک غرب", ProjectId = p1.Id, OwnerId = m1.Id, AssigneeId = m1.Id, Sprint = "Sprint 14", CarriedOverFrom = "Sprint 13", AdoNotes = "منتقل شده از اسپرینت قبل" },
+                new ActionItem { Subject = "راه‌اندازی dayabus", ProjectId = p2.Id, OwnerId = m2.Id, AssigneeId = m2.Id, Sprint = "Sprint 14", AdoNotes = "همکار: Mina Dadashi" },
+                new ActionItem { Subject = "استفاده از local map", ProjectId = p2.Id, Sprint = "" }
+            );
+            db.SaveChanges();
+        }
+
+        string seen = "";
+        Assistant.ChatOverride = (q, ctx, hist) => { seen = ctx; return ("ok", "fake-model"); };
+        try
+        {
+            var admin = await AdminToken();
+            var r = await Send(HttpMethod.Post, "/api/assistant", admin, new { question = "آمار Mohammad و همکاران چقدر است؟" });
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+
+            Assert.Contains("[آمار قطعی اقدامات", seen);
+            Assert.Contains("بدون مسئول/انجام‌دهنده: 1", seen);
+            Assert.Contains("منتقل‌شده از اسپرینت قبل (Carried Over): 1", seen);
+            Assert.Contains("Mohammad: 1", seen);
+            Assert.Contains("Mohammadali: 1", seen);
+            Assert.Contains("منتقل از: Sprint 13", seen);
+            Assert.Contains("همکار: Mina Dadashi", seen);
+        }
+        finally { Assistant.ChatOverride = null; }
+    }
 }

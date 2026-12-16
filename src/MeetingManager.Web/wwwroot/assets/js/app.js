@@ -563,7 +563,7 @@ async function renderAssistant() {
     <div class="sectionhead"><div><h3>دستیار هوشمند (مدل محلی)</h3><span class="muted">فقط از داده‌هایی که خودتان اجازه‌ی دیدنشان را دارید جواب می‌دهد و چیزی را تغییر نمی‌دهد.</span></div>
       <span class="muted" id="chatStatus">${assistantStatusText(st)}</span></div>
     <div id="chatLog" class="chatlog">${assistantHistory.map(chatBubble).join('') || '<div class="empty">مثلاً: «اقدام‌های عقب‌افتاده‌ی اسپرینت ۲ کدامند؟» یا «خلاصه‌ی جلسات این ماه»</div>'}</div>
-    <div class="searchbar"><input class="search" id="chatInput" placeholder="سؤال خود را بنویسید" onkeydown="if(event.key==='Enter')sendAssistant()"><button class="btn" id="chatSend" onclick="sendAssistant()">ارسال</button>
+    <div class="searchbar chatbar"><textarea class="search chat-input" id="chatInput" rows="1" placeholder="سؤال خود را بنویسید (Enter: ارسال · Shift+Enter: خط بعد)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendAssistant();}" oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,140)+'px'"></textarea><button class="btn" id="chatSend" onclick="sendAssistant()">ارسال</button>
       <button class="btn secondary" onclick="assistantHistory=[];renderAssistant()">پاک کردن گفتگو</button>
       ${state.user.role === 'admin' ? '<button class="btn secondary" onclick="openAssistantConfig()">تنظیم اتصال مدل</button>' : ''}</div></div>`;
   scrollChat();
@@ -591,7 +591,7 @@ async function sendAssistant() {
   if (!q) return;
   const history = assistantHistory.slice();
   assistantHistory.push({ role: 'user', content: q });
-  input.value = ''; $('chatSend').disabled = true;
+  input.value = ''; input.style.height = 'auto'; $('chatSend').disabled = true;
   const log = $('chatLog'); log.querySelector('.empty')?.remove();
   log.insertAdjacentHTML('beforeend', chatBubble({ role: 'user', content: q }) + '<div id="chatWait" class="muted chatwait">در حال فکر کردن… (مدل‌های بزرگ ممکن است چند دقیقه طول بکشند)</div>');
   scrollChat();

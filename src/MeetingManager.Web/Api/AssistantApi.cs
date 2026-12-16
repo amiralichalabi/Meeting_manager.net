@@ -36,7 +36,7 @@ public static class AssistantApi
             var x = (await Http.Body<AssistantIn>(c)).Validate();
             var question = x.Question.Trim();
             if (question == "") throw new ApiException(400, "سؤال خالی است.");
-            var ctx = Assistant.BuildContext(db, u);
+            var ctx = Assistant.BuildContext(db, u, question);
             (string answer, string model) r;
             try { r = await Assistant.Chat(question, ctx, x.History); }
             catch (AssistantException e) { throw new ApiException(503, e.Message); }
