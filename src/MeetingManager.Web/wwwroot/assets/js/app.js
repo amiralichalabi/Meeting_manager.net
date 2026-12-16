@@ -110,7 +110,7 @@ async function section(name) {
   $('title').textContent = SECTION_TITLES[name];
   const quick = {
     dashboard: `<button class="btn" onclick="openMeeting()">+ جلسه جدید</button><button class="btn secondary" onclick="openAction()">+ اقدام جدید</button>`,
-    meetings: has('meetings.manage') ? `<button class="btn" onclick="openMeeting()">+ جلسه جدید</button><button class="btn secondary" onclick="openVoiceDraft()">جلسه از روی صدا</button>` : '',
+    meetings: has('meetings.manage') ? `<button class="btn" onclick="openMeeting()">+ جلسه جدید</button><button class="btn secondary" onclick="openVoiceDraft()">جلسه از روی صدا</button>${has('actions.manage') ? `<button class="btn secondary" onclick="section('imports')">ورود اکسل Azure</button>` : ''}` : '',
     events: has('meetings.manage') ? `<button class="btn" onclick="openEvent()">+ رویداد جدید</button>` : '',
     actions: has('actions.manage') ? `<button class="btn" onclick="openAction()">+ اقدام جدید</button>` : '',
     projects: has('projects.manage') ? `<button class="btn" onclick="openProject()">+ پروژه جدید</button>` : '',
