@@ -1,7 +1,7 @@
 /* Meeting Manager Pro — application screens.
    Load order: jalali.js → ui.js → datepicker.js → charts.js → calendar.js → app.js */
 let currentSection = 'dashboard';
-const SECTION_TITLES = { dashboard: 'صفحه اصلی', meetings: 'جلسات', actions: 'اقدامات', projects: 'پروژه‌ها', calendar: 'تقویم', events: 'رویدادها', people: 'افراد و تیم‌ها', reports: 'خروجی و پشتیبان‌گیری', imports: 'ورودی', assistant: 'دستیار هوشمند', notes: 'یادداشت‌های من', access: 'دسترسی‌ها و مجوزها' };
+const SECTION_TITLES = { dashboard: 'صفحه اصلی', meetings: 'جلسات', actions: 'اقدامات', projects: 'پروژه‌ها', calendar: 'تقویم', events: 'رویدادها', people: 'افراد و تیم‌ها', reports: 'خروجی و پشتیبان‌گیری', imports: 'ورودی', graph: 'گراف دانش', assistant: 'دستیار هوشمند', notes: 'یادداشت‌های من', access: 'دسترسی‌ها و مجوزها' };
 const STATUS_COLORS = { 'انجام شده': '#16a34a', 'در حال انجام': '#2563eb', 'جدید': '#64748b', 'عقب‌افتاده': '#dc2626' };
 const ids = text => (text || '').split(',').filter(Boolean).map(Number);
 
@@ -116,7 +116,7 @@ async function section(name) {
     projects: has('projects.manage') ? `<button class="btn" onclick="openProject()">+ پروژه جدید</button>` : '',
   };
   $('quick').innerHTML = quick[name] || '';
-  const render = { dashboard: renderDashboard, meetings: renderMeetings, actions: renderActions, projects: renderProjects, calendar: () => Calendar.render(), events: renderEvents, people: renderPeople, reports: renderReports, imports: renderImports, assistant: renderAssistant, notes: renderNotes, access: renderAccess }[name];
+  const render = { dashboard: renderDashboard, meetings: renderMeetings, actions: renderActions, projects: renderProjects, calendar: () => Calendar.render(), events: renderEvents, people: renderPeople, reports: renderReports, imports: renderImports, graph: () => KG.render(), assistant: renderAssistant, notes: renderNotes, access: renderAccess }[name];
   await render();
 }
 
