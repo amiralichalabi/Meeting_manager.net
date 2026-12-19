@@ -288,6 +288,41 @@ const KG = (() => {
       e.preventDefault();
       zoom(e.deltaY < 0 ? 1.14 : 0.88);
     };
+    let pinchDist = null;
+    canvas.ontouchstart = e => {
+      if (e.touches.length === 1) {
+        const rect = canvas.getBoundingClientRect();
+        const sx = e.touches[0].clientX - rect.left, sy = e.touches[0].clientY - rect.top;
+        const hit = hitTest(sx, sy);
+        if (hit) { dragNode = hit; selectedId = hit.id; renderInspector(); wake(40); }
+        else { panStart = { sx, sy, cx: cam.x, cy: cam.y, moved: false }; }
+      } else if (e.touches.length === 2) {
+        dragNode = null; panStart = null;
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        pinchDist = Math.hypot(dx, dy);
+      }
+    };
+    canvas.ontouchmove = e => {
+      e.preventDefault();
+      if (e.touches.length === 1) {
+        const rect = canvas.getBoundingClientRect();
+        const sx = e.touches[0].clientX - rect.left, sy = e.touches[0].clientY - rect.top;
+        if (dragNode) { const [wx, wy] = screenToWorld(sx, sy); dragNode.x = wx; dragNode.y = wy; draw(); }
+        else if (panStart) {
+          const dx = sx - panStart.sx, dy = sy - panStart.sy;
+          if (Math.abs(dx) + Math.abs(dy) > 3) panStart.moved = true;
+          cam.x = panStart.cx - dx / cam.k; cam.y = panStart.cy - dy / cam.k; draw();
+        }
+      } else if (e.touches.length === 2 && pinchDist) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const nd = Math.hypot(dx, dy);
+        zoom(nd / pinchDist);
+        pinchDist = nd;
+      }
+    };
+    canvas.ontouchend = () => { dragNode = null; panStart = null; pinchDist = null; };
   }
 
   function draw() {
