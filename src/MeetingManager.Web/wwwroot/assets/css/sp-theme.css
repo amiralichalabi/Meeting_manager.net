@@ -630,3 +630,31 @@ body.dark .kcard { background: var(--sp-surface-elevated); border-color: var(--s
   overflow: visible !important;
 }
 /* === SIDEBAR_CLIP_FIX_END === */
+
+/* === FILTER_AND_CHAT_HIST_START === */
+.status-filter,
+.kg-search {
+  border: 1px solid color-mix(in srgb, var(--sp-primary) 42%, var(--sp-border)) !important;
+  background: color-mix(in srgb, var(--sp-primary) 4%, var(--sp-surface-elevated)) !important;
+  color: var(--sp-text) !important;
+  border-radius: var(--sp-radius-xs) !important;
+  font-weight: 600;
+  min-height: 38px;
+  transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
+}
+.status-filter:hover, .kg-search:hover {
+  border-color: var(--sp-primary) !important;
+  background: color-mix(in srgb, var(--sp-primary) 8%, var(--sp-surface-elevated)) !important;
+}
+.status-filter:focus, .kg-search:focus {
+  border-color: var(--sp-primary) !important;
+  box-shadow: var(--ring) !important;
+}
+.kg-search::placeholder { color: var(--sp-primary); opacity: .72; }
+.chat-hist-list { display: flex; flex-direction: column; gap: 8px; max-height: 55vh; overflow-y: auto; margin-bottom: 12px; }
+.chat-hist-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--sp-border); border-radius: 12px; background: var(--sp-content); }
+.chat-hist-open { flex: 1; min-width: 0; border: 0; background: transparent; text-align: right; color: var(--sp-text); display: flex; flex-direction: column; gap: 2px; cursor: pointer; }
+.chat-hist-open b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+/* Ensure modals always appear above mobile bottom nav and header */
+.modal { z-index: 250 !important; }
+/* === FILTER_AND_CHAT_HIST_END === */

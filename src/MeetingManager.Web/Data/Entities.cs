@@ -132,6 +132,7 @@ public class Meeting : ISync
     public string Place { get; set; } = "";
     public string Description { get; set; } = "";
     public string Summary { get; set; } = "";
+    public string Category { get; set; } = "";
     public int? ProjectId { get; set; }
     public DateTime CreatedAt { get; set; } = Clock.Now();
     public int? CreatedBy { get; set; }

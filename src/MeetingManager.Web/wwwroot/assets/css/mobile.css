@@ -80,3 +80,84 @@
   .kg-stage canvas{touch-action:none}
 }
 /* === PWA_MOBILE_POLISH_END === */
+
+/* === IPHONE_FIXES_START === */
+@media(max-width:768px){
+  /* Calendar: fit all 7 columns inside screen width without horizontal clipping */
+  .cal-grid, .cal-head, .cal-body {
+    width: 100% !important;
+    min-width: 0 !important;
+    grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+  }
+  .cal-head div, .cal-wd {
+    font-size: 11px !important;
+    padding: 4px 1px !important;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: clip;
+  }
+  .cal-day {
+    min-height: 54px !important;
+    padding: 4px 2px !important;
+    font-size: 12px !important;
+    overflow: hidden;
+  }
+  .cal-toolbar, .cal-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .cal-toolbar select, .cal-bar select { min-width: 0; flex: 1 1 110px; }
+
+  /* Knowledge Graph: prevent search & action buttons from clipping on left edge */
+  .kg-top {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 10px 12px !important;
+    gap: 8px !important;
+  }
+  .kg-top-left {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px !important;
+  }
+  .kg-search {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box;
+    font-size: 14px !important;
+  }
+  .kg-filters { justify-content: flex-start; gap: 5px !important; }
+  .kg-pill { font-size: 12.5px !important; padding: 4px 9px !important; }
+  .kg-top-actions {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px !important;
+    justify-content: flex-start;
+  }
+  .kg-top-actions .btn {
+    flex: 1 1 auto;
+    min-height: 34px;
+    padding: 4px 10px !important;
+    font-size: 13px !important;
+  }
+  .kg-stats { gap: 8px 12px !important; font-size: 13px !important; padding: 7px 12px !important; }
+  .kg-hint { display: none !important; }
+
+  /* Actions searchbar & selects stack cleanly */
+  .searchbar { display: flex; flex-wrap: wrap; gap: 8px; }
+  .searchbar .search { max-width: 100% !important; flex: 1 1 100%; }
+  .status-filter { flex: 1 1 calc(50% - 4px); min-width: 130px !important; }
+
+  /* Chat header wraps cleanly so model settings & history stay clickable on iPhone */
+  .chat-top { padding: 10px 12px !important; gap: 8px !important; flex-wrap: wrap; }
+  .chat-top-actions { width: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+  .chat-top-actions .btn { flex: 1 1 auto; padding: 6px 10px !important; font-size: 13px !important; min-height: 34px; }
+}
+/* === IPHONE_FIXES_END === */

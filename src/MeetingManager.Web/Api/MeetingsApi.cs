@@ -104,5 +104,48 @@ public static class MeetingsApi
             db.Comments.Add(k); db.SaveChanges();
             return Http.Ok(new { id = k.Id });
         });
+
+        app.MapGet("/api/meetings/previous-summary", (HttpContext c, AppDb db) =>
+        {
+            Security.Current(c, db);
+            var cat = (c.Request.Query["category"].ToString() ?? "").Trim();
+            int.TryParse(c.Request.Query["project_id"], out var projId);
+
+            var baseQ = db.Meetings.Where(m => m.DeletedAt == null && m.Summary != null && m.Summary != "");
+            Meeting? prev = null;
+            if (cat != "" && projId > 0)
+                prev = baseQ.Where(m => m.Category == cat && m.ProjectId == projId).OrderByDescending(m => m.MeetingDate).ThenByDescending(m => m.Id).FirstOrDefault();
+            if (prev == null && cat != "")
+                prev = baseQ.Where(m => m.Category == cat).OrderByDescending(m => m.MeetingDate).ThenByDescending(m => m.Id).FirstOrDefault();
+            if (prev == null && projId > 0)
+                prev = baseQ.Where(m => m.ProjectId == projId).OrderByDescending(m => m.MeetingDate).ThenByDescending(m => m.Id).FirstOrDefault();
+            prev ??= baseQ.OrderByDescending(m => m.MeetingDate).ThenByDescending(m => m.Id).FirstOrDefault();
+
+            if (prev == null) return Http.Ok(new { found = false });
+            return Http.Ok(new { found = true, id = prev.Id, title = prev.Title, date = prev.MeetingDate, category = prev.Category, summary = prev.Summary });
+        });
+
+        app.MapPost("/api/meetings/{id:int}/summarize", async (int id, HttpContext c, AppDb db) =>
+        {
+            var u = Security.Current(c, db);
+            Security.Require(c, db, "meetings.manage");
+            var m = Views.LoadMeetings(db, db.Meetings.Where(x => x.Id == id && x.DeletedAt == null)).FirstOrDefault();
+            if (m == null) throw new ApiException(404, "جلسه پیدا نشد.");
+
+            var actionsText = string.Join("\n", Views.MeetingActions(m)
+                .Select(a => $"- {a.Subject} (مسئول: {a.AssigneePerson?.Name ?? a.OwnerPerson?.Name ?? "—"} | وضعیت: {a.Status})"));
+            var attText = string.Join("، ", m.Attendees.Select(p => p.Name));
+
+            var system = "تو دستیار خلاصه‌ساز جلسات هستی و فقط به فارسی، کوتاه، دقیق و بدون حدس پاسخ می‌دهی. خروجی را در ۳ بخش کوتاه بنویس: «تصمیمات کلیدی»، «اقدامات مهم» و «موارد باز برای جلسه بعد».";
+            var user = $"عنوان: {m.Title}\nدسته: {m.Category}\nتاریخ: {m.MeetingDate}\nپروژه: {m.Project?.Name ?? "—"}\nحاضران: {attText}\nتوضیحات: {m.Description}\nخلاصه فعلی: {m.Summary}\nاقدامات:\n{actionsText}";
+
+            string summary;
+            try { summary = await Assistant.ChatRaw(system, user); }
+            catch (AssistantException e) { throw new ApiException(503, e.Message); }
+
+            m.Summary = summary.Trim();
+            db.SaveChanges();
+            return Http.Ok(new { id = m.Id, summary = m.Summary });
+        });
     }
 }

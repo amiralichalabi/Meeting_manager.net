@@ -560,15 +560,81 @@ async function deleteNote(id) { try { await api(`/api/notes/${id}`, { method: 'D
 
 /* ───────── Local assistant ───────── */
 let assistantHistory = [];
+const CHAT_STORE_KEY = 'mm_chat_sessions_v1';
+const MAX_SAVED_CHATS = 15;
+let currentChatId = null;
+
+function loadSavedChats() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(CHAT_STORE_KEY) || '[]');
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) { return []; }
+}
+function persistSavedChats(list) {
+  try { localStorage.setItem(CHAT_STORE_KEY, JSON.stringify(list.slice(0, MAX_SAVED_CHATS))); } catch (e) {}
+}
+function saveCurrentChat() {
+  if (!assistantHistory.length) return;
+  const list = loadSavedChats();
+  if (!currentChatId) currentChatId = 'c_' + Date.now();
+  const firstUser = assistantHistory.find(m => m.role === 'user')?.content || 'گفتگوی بدون عنوان';
+  const title = firstUser.replace(/\s+/g, ' ').trim().slice(0, 48);
+  const item = { id: currentChatId, title, updatedAt: new Date().toISOString(), messages: assistantHistory.slice(-40) };
+  const next = [item, ...list.filter(x => x.id !== currentChatId)].slice(0, MAX_SAVED_CHATS);
+  persistSavedChats(next);
+}
+function startNewChat() {
+  saveCurrentChat();
+  assistantHistory = [];
+  currentChatId = null;
+  renderAssistant();
+}
+function openChatHistory() {
+  const list = loadSavedChats();
+  const body = list.length
+    ? `<div class="chat-hist-list">${list.map(c => `
+        <div class="chat-hist-item">
+          <button type="button" class="chat-hist-open" onclick="loadChatSession('${esc(c.id)}')">
+            <b>${esc(c.title)}</b>
+            <span class="muted mini">${esc(new Date(c.updatedAt).toLocaleString('fa-IR'))} · ${c.messages.length} پیام</span>
+          </button>
+          <button type="button" class="btn danger small" onclick="deleteChatSession('${esc(c.id)}')" title="حذف">حذف</button>
+        </div>`).join('')}</div>
+        <div class="actionsbar"><button type="button" class="btn danger small" onclick="clearAllChats()">پاک کردن همه</button><button type="button" class="btn secondary" onclick="closeModal()">بستن</button></div>`
+    : '<div class="empty">هنوز گفتگویی ذخیره نشده است.</div><div class="actionsbar"><button type="button" class="btn secondary" onclick="closeModal()">بستن</button></div>';
+  modal(mh(`تاریخچه گفتگوها (حداکثر ${MAX_SAVED_CHATS})`, body));
+}
+function loadChatSession(id) {
+  const found = loadSavedChats().find(x => x.id === id);
+  if (!found) return;
+  currentChatId = found.id;
+  assistantHistory = (found.messages || []).slice();
+  closeModal();
+  renderAssistant();
+}
+function deleteChatSession(id) {
+  persistSavedChats(loadSavedChats().filter(x => x.id !== id));
+  if (currentChatId === id) { currentChatId = null; assistantHistory = []; }
+  openChatHistory();
+}
+function clearAllChats() {
+  persistSavedChats([]);
+  currentChatId = null;
+  assistantHistory = [];
+  closeModal();
+  renderAssistant();
+}
 const COPY_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
 const CHECK_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>';
 
 async function openAssistantConfig() {
   let c; try { c = await api('/api/assistant/config'); } catch (e) { toast(e.message); return; }
-  openModal('تنظیم اتصال مدل محلی', formHtml(`
-    <div class="field full"><label for="llmUrl">آدرس سرور مدل (Ollama یا LM Studio)</label><input id="llmUrl" value="${esc(c.url || '')}" placeholder="http://127.0.0.1:11434"></div>
-    <div class="field"><label for="llmModel">نام مدل (خالی = انتخاب خودکار)</label><input id="llmModel" value="${esc(c.model || '')}" placeholder="qwen2.5:14b"></div>
-    <div class="field"><label for="llmTimeout">مهلت پاسخ (ثانیه)</label><input id="llmTimeout" type="number" min="10" value="${esc(c.timeout || '')}" placeholder="180"></div>
+  modal(mh('تنظیم اتصال مدل محلی', `
+    <div class="field"><label for="llmUrl">آدرس سرور مدل (Ollama یا LM Studio)</label><input id="llmUrl" value="${esc(c.url || '')}" placeholder="http://127.0.0.1:11434"></div>
+    <div class="grid">
+      <div class="field"><label for="llmModel">نام مدل (خالی = انتخاب خودکار)</label><input id="llmModel" value="${esc(c.model || '')}" placeholder="qwen2.5:14b"></div>
+      <div class="field"><label for="llmTimeout">مهلت پاسخ (ثانیه)</label><input id="llmTimeout" type="number" min="10" value="${esc(c.timeout || '')}" placeholder="180"></div>
+    </div>
     <div class="actionsbar"><button class="btn" onclick="saveAssistantConfig()">ذخیره</button><button class="btn secondary" onclick="closeModal()">انصراف</button></div>`));
 }
 async function saveAssistantConfig() {
@@ -722,7 +788,7 @@ async function renderAssistant() {
         </div>
       </div>
       <div class="chat-top-actions">
-        <button type="button" class="btn secondary" onclick="assistantHistory=[];renderAssistant()">گفتگوی جدید</button>
+        <button type="button" class="btn secondary" onclick="openChatHistory()">تاریخچه</button><button type="button" class="btn secondary" onclick="startNewChat()">گفتگوی جدید</button>
         ${state.user.role === 'admin' ? '<button type="button" class="btn secondary" onclick="openAssistantConfig()">تنظیمات مدل</button>' : ''}
       </div>
     </div>
@@ -797,7 +863,7 @@ async function sendAssistant() {
     reply = { role: 'assistant', content: r.answer || '(پاسخی دریافت نشد)' };
   } catch (e) { reply = { role: 'assistant', content: '⚠ ' + (e.message || 'خطا') }; }
   const botIdx = assistantHistory.length;
-  assistantHistory.push(reply);
+  assistantHistory.push(reply); saveCurrentChat();
   $('chatWait')?.remove();
   track.insertAdjacentHTML('beforeend', chatBubble(reply, botIdx));
   $('chatSend').disabled = false; scrollChat(); input.focus();
@@ -1357,3 +1423,34 @@ async function changePassword() {
   if (!token) return;
   try { await start(); } catch (e) { logout(); }
 })();
+
+/* ───────── Meeting Category & AI Summary Helpers ───────── */
+async function loadPrevMeetingSummary() {
+  const box = $('prevMeetingBox');
+  if (!box) return;
+  const cat = encodeURIComponent(($('mCat')?.value || '').trim());
+  const pid = encodeURIComponent($('mProj')?.value || '');
+  try {
+    const r = await api(`/api/meetings/previous-summary?category=${cat}&project_id=${pid}`);
+    if (!r.found) { box.innerHTML = ''; return; }
+    box.innerHTML = `<div class="event" style="flex-direction:column;align-items:stretch;gap:4px;margin-bottom:10px">
+      <div class="muted mini">خلاصه آخرین جلسه مشابه: <b>${esc(r.title)}</b> (${esc(r.date)}${r.category ? ' · ' + esc(r.category) : ''})</div>
+      <div style="white-space:pre-wrap;font-size:14px">${esc(r.summary)}</div>
+    </div>`;
+  } catch (e) { box.innerHTML = ''; }
+}
+async function summarizeMeetingAi(id, btn) {
+  if (!id) { toast('ابتدا جلسه را ذخیره کنید تا خلاصه هوشمند ساخته شود.'); return; }
+  const old = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'در حال خلاصه‌سازی…'; }
+  try {
+    const r = await api(`/api/meetings/${id}/summarize`, { method: 'POST' });
+    const el = $('mSummary') || $('mSum');
+    if (el) el.value = r.summary;
+    toast('خلاصه هوشمند تولید و ذخیره شد.');
+  } catch (e) {
+    toast(e.message || 'خطا در اتصال به مدل محلی');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = old; }
+  }
+}

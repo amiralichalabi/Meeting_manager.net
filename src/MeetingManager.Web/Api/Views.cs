@@ -52,7 +52,7 @@ public static class Views
 
     public static object MeetingDict(Meeting m) => new
     {
-        id = m.Id, title = m.Title, date = m.MeetingDate, time = m.Time, place = m.Place, desc = m.Description, summary = m.Summary ?? "", project_id = m.ProjectId, project = m.Project?.Name ?? "",
+        id = m.Id, title = m.Title, date = m.MeetingDate, time = m.Time, place = m.Place, desc = m.Description, summary = m.Summary ?? "", category = m.Category ?? "", project_id = m.ProjectId, project = m.Project?.Name ?? "",
         attendee_ids = m.Attendees.Select(p => p.Id).ToList(), attendees = m.Attendees.Select(p => p.Name).ToList(),
         prev = m.PreviousItems.OrderBy(p => p.Id).Select(PrevDict).ToList(), current = MeetingActions(m).Select(ActionDict).ToList()
     };
