@@ -10,7 +10,7 @@ public static class XlsxExport
     static string FontName => Loc.En ? "Calibri" : "B Nazanin";
     static readonly XLColor HeaderFill = XLColor.FromHtml("#D9EAF7");
 
-    static XLAlignmentHorizontalValues Align => Loc.En ? XLAlignmentHorizontalValues.Left : XLAlignmentHorizontalValues.Right;
+    static XLAlignmentHorizontalValues Align => Loc.En ? XLAlignmentHorizontalValues.Center : XLAlignmentHorizontalValues.Center;
 
     static void Put(IXLCell cell, object? v)
     {
@@ -60,7 +60,7 @@ public static class XlsxExport
             cell.Style.Font.FontName = FontName;
             cell.Style.Font.FontSize = 12;
             cell.Style.Alignment.Horizontal = Align;
-            cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Top;
+            cell.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
             cell.Style.Alignment.WrapText = true;
         }
     }

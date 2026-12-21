@@ -829,3 +829,13 @@ tr.bulk-selected td, .kcard.bulk-selected {
   color: var(--sp-primary);
 }
 /* === EXPORT_LEFT_PIN_END === */
+
+/* === CENTER_ALL_TABLES_START === */
+table.table th,
+table.table td,
+table th,
+table td {
+  text-align: center !important;
+  vertical-align: middle !important;
+}
+/* === CENTER_ALL_TABLES_END === */

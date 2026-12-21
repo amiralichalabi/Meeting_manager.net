@@ -14,6 +14,7 @@ builder.Services.AddDbContext<AppDb>(o => { if (DbConfig.SqlServer) o.UseSqlServ
 builder.WebHost.ConfigureKestrel(k => { k.AddServerHeader = false; k.Limits.MaxRequestBodySize = 64 * 1024 * 1024; });
 builder.WebHost.UseUrls(Environment.GetEnvironmentVariable("MM_URLS") ?? "http://127.0.0.1:8000");
 
+EmailService.Configure(builder.Configuration);
 var app = builder.Build();
 using (var scope = app.Services.CreateScope()) DbInit.Seed(scope.ServiceProvider.GetRequiredService<AppDb>());
 
@@ -84,6 +85,7 @@ VoiceApi.Map(app);
 EventsApi.Map(app);
 GraphApi.Map(app);
 BulkActionsApi.Map(app);
+EmailApi.Map(app);
 
 app.Run();
 

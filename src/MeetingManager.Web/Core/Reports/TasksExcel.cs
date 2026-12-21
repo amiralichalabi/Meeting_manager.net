@@ -289,7 +289,7 @@ public static class TasksExcel
             z.Style.NumberFormat.Format = "@";
             if (vals[c - 1] != "") z.Value = Clean(vals[c - 1]);
             z.Style.Alignment.WrapText = true;
-            z.Style.Alignment.Vertical = XLAlignmentVerticalValues.Top;
+            z.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
         }
         var widths = new[] { 34.0, 14, 10, 24, 24, 70, 40 };
         for (int c = 1; c <= widths.Length; c++) ws.Column(c).Width = widths[c - 1];
@@ -364,7 +364,7 @@ public static class TasksExcel
                 if (v is string s) { if (s != "") z.Value = Clean(s); }
                 else if (v is int iv) z.Value = iv;
                 z.Style.Alignment.WrapText = true;
-                z.Style.Alignment.Vertical = XLAlignmentVerticalValues.Top;
+                z.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
             }
         }
         double[] widths = { 24, 60, 22, 14, 16, 18, 14, 14, 12, 28, 10, 40 };
