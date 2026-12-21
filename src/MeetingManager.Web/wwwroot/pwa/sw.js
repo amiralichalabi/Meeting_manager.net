@@ -1,5 +1,5 @@
 // Offline shell: the app files are cached; API calls always go to the server.
-const CACHE = 'mm-shell-v11';
+const CACHE = 'mm-shell-v21';
 self.addEventListener('install', e => { self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

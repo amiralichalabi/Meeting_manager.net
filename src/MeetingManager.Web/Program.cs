@@ -83,6 +83,7 @@ AssistantApi.Map(app);
 VoiceApi.Map(app);
 EventsApi.Map(app);
 GraphApi.Map(app);
+BulkActionsApi.Map(app);
 
 app.Run();
 
