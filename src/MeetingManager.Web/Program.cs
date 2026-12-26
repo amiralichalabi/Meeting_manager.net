@@ -16,6 +16,7 @@ builder.WebHost.UseUrls(Environment.GetEnvironmentVariable("MM_URLS") ?? "http:/
 
 EmailService.Configure(builder.Configuration);
 var app = builder.Build();
+MeetingManager.Data.DbSchemaFix.Ensure(app);
 using (var scope = app.Services.CreateScope()) DbInit.Seed(scope.ServiceProvider.GetRequiredService<AppDb>());
 
 // Hardening: no sniffing, no framing, no referrer leaks, no caching of API answers, and a content security policy.
